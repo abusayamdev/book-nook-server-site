@@ -1,8 +1,8 @@
 import type { NextFunction, Request, Response } from "express"
-import { createRemoteJWKSet, jwtVerify } from "jose"
+import { createRemoteJWKSet, errors as joseErrors, jwtVerify } from "jose"
 
 import { jwtAudience, jwtIssuer, jwksUrl } from "../config/env.js"
-import { unauthorized } from "../lib/errors.js"
+import { AppError, unauthorized } from "../lib/errors.js"
 
 declare global {
   namespace Express {
@@ -37,8 +37,27 @@ async function verifyBearer(req: Request): Promise<string> {
     }
     return payload.sub
   } catch (err) {
+    // Our own errors (missing token, missing subject) already carry a status.
     if (err instanceof Error && err.name === "AppError") throw err
-    throw unauthorized("Invalid or expired token")
+
+    // A jose JOSE error means the token itself is bad: wrong signature,
+    // expired, wrong issuer/audience, no matching key → 401.
+    // JWKSTimeout is different: the JWKS endpoint did not answer in time.
+    if (
+      err instanceof joseErrors.JOSEError &&
+      !(err instanceof joseErrors.JWKSTimeout)
+    ) {
+      throw unauthorized("Invalid or expired token")
+    }
+
+    // Anything else (e.g. fetch failed while downloading the JWKS from the
+    // auth server) means we could not check the token at all → fail closed
+    // with 503 instead of pretending the token was invalid.
+    throw new AppError(
+      503,
+      "SERVICE_UNAVAILABLE",
+      "Could not verify your session right now. Please try again."
+    )
   }
 }
 
