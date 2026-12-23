@@ -7,7 +7,7 @@ REST API for **BookNook**, a small online community library. It serves the book 
 | | |
 |---|---|
 | **Server API repository (this repo)** | <https://github.com/abusayamdev/book-nook-server-site> |
-| **Deployed API** | _Not deployed yet_ — deploy on **Vercel** (zero-config Express) or Render (see [Deployment](#deployment-vercel-or-render--mongodb-atlas)), then set `NEXT_PUBLIC_API_URL` in the client's Vercel project and redeploy the client |
+| **Deployed API (Vercel)** | <https://book-nook-server-site.vercel.app/> |
 | **Client repository** | <https://github.com/abusayamdev/book-nook-client-side> |
 | **Live site (Vercel)** | <https://book-nook-client-side-ten.vercel.app/> |
 
@@ -300,7 +300,7 @@ src/
 
 ## Deployment (Vercel or Render + MongoDB Atlas)
 
-The API is **not deployed yet**. The client is already live on Vercel at <https://book-nook-client-side-ten.vercel.app/>.
+The API is deployed on Vercel at <https://book-nook-server-site.vercel.app/> and the client is live at <https://book-nook-client-side-ten.vercel.app/>. `GET /health` and `GET /books` respond 200 on the deployed API; `/borrows` and `/books?createdBy=me` correctly answer 401 without a token.
 
 The repo is ready for either platform:
 
@@ -321,9 +321,10 @@ The repo is ready for either platform:
    - optional `JWT_ISSUER`, `JWT_AUDIENCE` (default to `BETTER_AUTH_URL`), `BORROW_PERIOD_DAYS=14`
    - `NODE_ENV=production` (`PORT` is not needed on Vercel)
 4. Deploy and verify:
-   - `GET https://<api-domain>/health` → 200 `{ "success": true, "data": { "status": "ok" } }`
-   - `GET https://<api-domain>/books` → 200 with the catalogue
-5. In the **client's Vercel project**, set `NEXT_PUBLIC_API_URL=https://<api-domain>` (plus `MONGODB_URI`, `DB_NAME`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL=https://book-nook-client-side-ten.vercel.app`, optional `IMGBB_API_KEY`), then **redeploy** the client (the URL is inlined at build time).
+   - `GET https://book-nook-server-site.vercel.app/health` → 200 `{ "success": true, "data": { "status": "ok" } }`
+   - `GET https://book-nook-server-site.vercel.app/books` → 200 with the catalogue
+   - If responses carry `Access-Control-Allow-Origin: http://localhost:3000`, `FRONTEND_URL` / `BETTER_AUTH_URL` are still missing in Vercel — add them and redeploy.
+5. In the **client's Vercel project**, set `NEXT_PUBLIC_API_URL=https://book-nook-server-site.vercel.app` (plus `MONGODB_URI`, `DB_NAME`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL=https://book-nook-client-side-ten.vercel.app`, optional `IMGBB_API_KEY`), then **redeploy** the client (the URL is inlined at build time).
 6. Smoke-test the live site: register → login → add book → borrow → return.
 
 ### Option B — Render Web Service
