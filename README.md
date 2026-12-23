@@ -9,7 +9,7 @@ REST API for **BookNook**, a small online community library. It serves the book 
 | **Server API repository (this repo)** | <https://github.com/abusayamdev/book-nook-server-site> |
 | **Deployed API (Vercel)** | <https://book-nook-server-site.vercel.app/> |
 | **Client repository** | <https://github.com/abusayamdev/book-nook-client-side> |
-| **Live site (Vercel)** | <https://book-nook-client-side-ten.vercel.app/> |
+| **Live site (Vercel)** | <https://book-nook-client-side-three.vercel.app/> |
 
 Authentication (Better Auth + MongoDB adapter) lives in the Next.js client. This API is stateless: it verifies the short-lived **JWT** issued by Better Auth against the auth server's **JWKS** using `jose`, and takes the user id from the token's `sub`.
 
@@ -73,13 +73,13 @@ Copy `.env.example` to `.env`; never commit `.env`.
 | `PORT` | No | `5000` | HTTP port for the long-running server (Render injects its own `PORT`; not needed on Vercel) |
 | `MONGODB_URI` | Yes | — | MongoDB connection string (same database as the client's Better Auth) |
 | `DB_NAME` | No | `booknook` | Database name |
-| `FRONTEND_URL` | No | `http://localhost:3000` | Exact client origin allowed by CORS (credentials enabled) |
-| `BETTER_AUTH_URL` | No | `http://localhost:3000` | Public origin of the Next.js app hosting Better Auth. The JWKS URL is `${BETTER_AUTH_URL}/api/auth/jwks`; also the default JWT issuer and audience |
+| `FRONTEND_URL` | No | `http://localhost:3000` (on Vercel: the live client origin) | Client origin(s) allowed by CORS (credentials enabled). May be comma-separated. Built-in fallbacks always allow `http://localhost:3000` and the deployed Vercel client origin(s). |
+| `BETTER_AUTH_URL` | No | `http://localhost:3000` (on Vercel: the live client origin) | Public origin of the Next.js app hosting Better Auth. The JWKS URL is `${BETTER_AUTH_URL}/api/auth/jwks`; also the default JWT issuer and audience |
 | `JWT_ISSUER` | No | `BETTER_AUTH_URL` | Expected JWT `iss` |
 | `JWT_AUDIENCE` | No | `BETTER_AUTH_URL` | Expected JWT `aud` |
 | `BORROW_PERIOD_DAYS` | No | `14` | Loan period; `dueDate = borrowedAt + BORROW_PERIOD_DAYS` |
 
-> Keep `BETTER_AUTH_URL` identical in the client and API deployments. Changing the auth domain invalidates the issuer/audience/JWKS contract until both sides are updated.
+> Keep `BETTER_AUTH_URL` identical in the client and API deployments. Changing the auth domain invalidates the issuer/audience/JWKS contract until both sides are updated. Trailing slashes are normalized automatically. When running on Vercel (`VERCEL=1`), both `FRONTEND_URL` and `BETTER_AUTH_URL` default to the deployed client origin, so the API works even before those two optional variables are added.
 
 ## Database setup
 
@@ -292,7 +292,7 @@ src/
 
 ## Security notes
 
-- CORS is locked to `FRONTEND_URL` with `credentials: true`, methods `GET, POST, PATCH, DELETE, OPTIONS` and allowed headers `Content-Type, Authorization` (never `*`).
+- CORS allows only an explicit allow-list (`FRONTEND_URL` entries + built-in `http://localhost:3000` and the deployed Vercel client origins) with `credentials: true`, methods `GET, POST, PATCH, DELETE, OPTIONS` and allowed headers `Content-Type, Authorization` (never `*`).
 - Request bodies are limited to `100kb`; `x-powered-by` is disabled.
 - The error handler hides internal/stack details from clients and logs only server-side messages (never tokens or secrets).
 - Owner/borrower checks are enforced in the API, not just hidden in the UI — direct calls by non-owners return `403` (books) or `404` (borrows).
@@ -300,7 +300,7 @@ src/
 
 ## Deployment (Vercel or Render + MongoDB Atlas)
 
-The API is deployed on Vercel at <https://book-nook-server-site.vercel.app/> and the client is live at <https://book-nook-client-side-ten.vercel.app/>. `GET /health` and `GET /books` respond 200 on the deployed API; `/borrows` and `/books?createdBy=me` correctly answer 401 without a token.
+The API is deployed on Vercel at <https://book-nook-server-site.vercel.app/> and the client is live at <https://book-nook-client-side-three.vercel.app/>. `GET /health` and `GET /books` respond 200 on the deployed API; `/borrows` and `/books?createdBy=me` correctly answer 401 without a token.
 
 The repo is ready for either platform:
 
@@ -316,15 +316,15 @@ The repo is ready for either platform:
 3. Add Vercel **Environment Variables**:
    - `MONGODB_URI` = Atlas connection string
    - `DB_NAME=booknook`
-   - `FRONTEND_URL=https://book-nook-client-side-ten.vercel.app`
-   - `BETTER_AUTH_URL=https://book-nook-client-side-ten.vercel.app` (auth lives in the Next.js client; used for JWKS + JWT issuer/audience)
+   - `FRONTEND_URL=https://book-nook-client-side-three.vercel.app`
+   - `BETTER_AUTH_URL=https://book-nook-client-side-three.vercel.app` (auth lives in the Next.js client; used for JWKS + JWT issuer/audience)
    - optional `JWT_ISSUER`, `JWT_AUDIENCE` (default to `BETTER_AUTH_URL`), `BORROW_PERIOD_DAYS=14`
    - `NODE_ENV=production` (`PORT` is not needed on Vercel)
 4. Deploy and verify:
    - `GET https://book-nook-server-site.vercel.app/health` → 200 `{ "success": true, "data": { "status": "ok" } }`
    - `GET https://book-nook-server-site.vercel.app/books` → 200 with the catalogue
    - If responses carry `Access-Control-Allow-Origin: http://localhost:3000`, `FRONTEND_URL` / `BETTER_AUTH_URL` are still missing in Vercel — add them and redeploy.
-5. In the **client's Vercel project**, set `NEXT_PUBLIC_API_URL=https://book-nook-server-site.vercel.app` (plus `MONGODB_URI`, `DB_NAME`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL=https://book-nook-client-side-ten.vercel.app`, optional `IMGBB_API_KEY`), then **redeploy** the client (the URL is inlined at build time).
+5. In the **client's Vercel project**, set `NEXT_PUBLIC_API_URL=https://book-nook-server-site.vercel.app` (plus `MONGODB_URI`, `DB_NAME`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL=https://book-nook-client-side-three.vercel.app`, optional `IMGBB_API_KEY`), then **redeploy** the client (the URL is inlined at build time).
 6. Smoke-test the live site: register → login → add book → borrow → return.
 
 ### Option B — Render Web Service
@@ -339,11 +339,11 @@ The repo is ready for either platform:
    - `PORT` is injected by Render
    - `MONGODB_URI` = Atlas connection string
    - `DB_NAME=booknook`
-   - `FRONTEND_URL=https://book-nook-client-side-ten.vercel.app`
-   - `BETTER_AUTH_URL=https://book-nook-client-side-ten.vercel.app` (auth lives in the Next.js client)
+   - `FRONTEND_URL=https://book-nook-client-side-three.vercel.app`
+   - `BETTER_AUTH_URL=https://book-nook-client-side-three.vercel.app` (auth lives in the Next.js client)
    - optional `JWT_ISSUER`, `JWT_AUDIENCE` (default to `BETTER_AUTH_URL`), `BORROW_PERIOD_DAYS=14`
 4. Verify the deployed API: `GET https://<api-domain>/health` and `GET https://<api-domain>/books`.
-5. In the **Vercel client project**, set `NEXT_PUBLIC_API_URL=https://<api-domain>` (plus `MONGODB_URI`, `DB_NAME`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL=https://book-nook-client-side-ten.vercel.app`, optional `IMGBB_API_KEY`), then **redeploy** the client (the URL is inlined at build time).
+5. In the **Vercel client project**, set `NEXT_PUBLIC_API_URL=https://<api-domain>` (plus `MONGODB_URI`, `DB_NAME`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL=https://book-nook-client-side-three.vercel.app`, optional `IMGBB_API_KEY`), then **redeploy** the client (the URL is inlined at build time).
 6. Smoke-test the live site: register → login → add book → borrow → return.
 
 Troubleshooting quick checks:
