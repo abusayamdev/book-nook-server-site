@@ -16,6 +16,11 @@ const envSchema = z.object({
 
 export type Env = z.infer<typeof envSchema>
 
+/** Remove trailing slashes so "https://app.vercel.app/" matches browser Origin "https://app.vercel.app". */
+export function normalizeOrigin(value: string): string {
+  return value.trim().replace(/\/+$/, "")
+}
+
 let cached: Env | null = null
 
 export function getEnv(): Env {
@@ -31,15 +36,15 @@ export function getEnv(): Env {
 
 export function jwtIssuer(): string {
   const env = getEnv()
-  return env.JWT_ISSUER ?? env.BETTER_AUTH_URL
+  return normalizeOrigin(env.JWT_ISSUER ?? env.BETTER_AUTH_URL)
 }
 
 export function jwtAudience(): string {
   const env = getEnv()
-  return env.JWT_AUDIENCE ?? env.BETTER_AUTH_URL
+  return normalizeOrigin(env.JWT_AUDIENCE ?? env.BETTER_AUTH_URL)
 }
 
 export function jwksUrl(): URL {
-  const base = getEnv().BETTER_AUTH_URL.replace(/\/+$/, "")
+  const base = normalizeOrigin(getEnv().BETTER_AUTH_URL)
   return new URL("/api/auth/jwks", base)
 }
