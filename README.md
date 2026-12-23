@@ -7,7 +7,7 @@ REST API for **BookNook**, a small online community library. It serves the book 
 | | |
 |---|---|
 | **Server API repository (this repo)** | <https://github.com/abusayamdev/book-nook-server-site> |
-| **Deployed API** | _Not deployed yet_ — deploy on Render (see [Deployment](#deployment-render--mongodb-atlas)), then set `NEXT_PUBLIC_API_URL` in Vercel and redeploy the client |
+| **Deployed API** | _Not deployed yet_ — deploy on **Vercel** (zero-config Express) or Render (see [Deployment](#deployment-vercel-or-render--mongodb-atlas)), then set `NEXT_PUBLIC_API_URL` in the client's Vercel project and redeploy the client |
 | **Client repository** | <https://github.com/abusayamdev/book-nook-client-side> |
 | **Live site (Vercel)** | <https://book-nook-client-side-ten.vercel.app/> |
 
@@ -70,7 +70,7 @@ Copy `.env.example` to `.env`; never commit `.env`.
 | Variable | Required | Default | Description |
 |---|---|---|---|
 | `NODE_ENV` | No | `development` | `development`, `production` or `test` |
-| `PORT` | No | `5000` | HTTP port (Render injects its own `PORT`) |
+| `PORT` | No | `5000` | HTTP port for the long-running server (Render injects its own `PORT`; not needed on Vercel) |
 | `MONGODB_URI` | Yes | — | MongoDB connection string (same database as the client's Better Auth) |
 | `DB_NAME` | No | `booknook` | Database name |
 | `FRONTEND_URL` | No | `http://localhost:3000` | Exact client origin allowed by CORS (credentials enabled) |
@@ -85,30 +85,22 @@ Copy `.env.example` to `.env`; never commit `.env`.
 
 The collections are created by the apps on first use: `books`, `borrows` (this API) and Better Auth's collections (`user`, `session`, `account`, `verification`, `jwks`) in the client.
 
-Indexes that should exist before going live:
+No manual index setup is required: `ensureIndexes()` in `src/db/mongo.ts` runs automatically on the first `connectDb()` (startup or first request on serverless) and creates:
 
 ```js
-// Catalogue search uses MongoDB $text — create a text index on books.
-db.books.createIndex(
-  { title: "text", author: "text", category: "text", description: "text" },
-  { name: "books_text_search" }
-)
+// books
+{ createdBy: 1, createdAt: -1 }
+{ category: 1, createdAt: -1 }
+{ title: "text", author: "text", category: "text" }  // name: "books_text" (catalogue search)
 
-// Borrows: one ACTIVE borrow per (user, book) — the load-bearing guard
-// against duplicate / racing borrows. Returned records are not covered.
-db.borrows.createIndex(
-  { userId: 1, bookId: 1 },
-  {
-    name: "uniq_active_borrow_per_user_book",
-    unique: true,
-    partialFilterExpression: { returnedAt: null }
-  }
-)
-db.borrows.createIndex({ bookId: 1, returnedAt: 1 })
-db.borrows.createIndex({ userId: 1, status: 1, borrowedAt: -1 })
+// borrows
+{ userId: 1, bookId: 1 }   // name: "uniq_active_borrow_per_user_book",
+                           // unique, partialFilterExpression: { returnedAt: null }
+{ userId: 1, status: 1, borrowedAt: -1 }
+{ bookId: 1, returnedAt: 1 }
 ```
 
-> The partial unique index is required for race-safe duplicate prevention: 5 parallel borrows by the same user for the same book yield exactly one active borrow.
+> The partial unique borrow index is load-bearing for race-safe duplicate prevention: 5 parallel borrows by the same user for the same book yield exactly one active borrow. If you created an older non-partial unique index on `{ userId, bookId }`, drop it first so returned copies can be borrowed again.
 
 ## Authentication & authorization
 
@@ -277,10 +269,10 @@ Derived values: `isAvailable = availableCopies > 0`, `isOverdue = status === "bo
 
 ```text
 src/
-├─ server.ts                 # Entrypoint: connect MongoDB, listen, graceful shutdown
-├─ app.ts                    # Express app: CORS, JSON parser, /health, routers, error handlers
+├─ server.ts                 # Long-running entrypoint (local / Render): connect DB, listen, graceful shutdown
+├─ app.ts                    # Express app factory + default export (Vercel): CORS, JSON, /health, lazy DB connect, routers, error handlers
 ├─ config/env.ts             # zod-validated env config + JWT/JWKS helpers
-├─ db/mongo.ts               # MongoClient + database accessor
+├─ db/mongo.ts               # MongoClient + cached/deduplicated connectDb() + automatic index setup
 ├─ middleware/auth.ts        # requireAuth / optionalAuth (Bearer JWT via remote JWKS)
 ├─ routes/
 │  ├─ book.routes.ts         # /books endpoints + query parsing
@@ -306,9 +298,34 @@ src/
 - Owner/borrower checks are enforced in the API, not just hidden in the UI — direct calls by non-owners return `403` (books) or `404` (borrows).
 - Ownership and availability mutations use atomic single-document updates, so availability stays truthful under concurrent borrows/returns.
 
-## Deployment (Render + MongoDB Atlas)
+## Deployment (Vercel or Render + MongoDB Atlas)
 
 The API is **not deployed yet**. The client is already live on Vercel at <https://book-nook-client-side-ten.vercel.app/>.
+
+The repo is ready for either platform:
+
+- `src/app.ts` default-exports the Express app (`export default app`), which Vercel's zero-config Express integration detects automatically as a single Vercel Function. `/health` works without the database; every data route lazily runs `connectDb()` (cached, deduplicates concurrent connects) since serverless functions have no long-lived startup hook.
+- Build-time tooling (`typescript`, `@types/node`, `@types/express`, `@types/cors`) is listed in `dependencies` so production installs always have the type definitions during `npm run build`.
+- `src/server.ts` (`npm start`) remains the normal long-running server for Render or local use.
+
+### Option A — Vercel (zero-config Express)
+
+1. Create the Atlas database (replica set); keep the same database as the client's Better Auth. Under **Atlas → Network Access**, allow your Vercel deployments (Vercel Functions use dynamic IPs, so typically `0.0.0.0/0` restricted by the DB user's privileges).
+2. **Import this repo on Vercel** and use the auto-detected **Express** framework (no output directory / rewrites needed; `vercel.json` is not required). If the project was created earlier with another preset, set **Framework Preset → Express** in Project Settings.
+3. Add Vercel **Environment Variables**:
+   - `MONGODB_URI` = Atlas connection string
+   - `DB_NAME=booknook`
+   - `FRONTEND_URL=https://book-nook-client-side-ten.vercel.app`
+   - `BETTER_AUTH_URL=https://book-nook-client-side-ten.vercel.app` (auth lives in the Next.js client; used for JWKS + JWT issuer/audience)
+   - optional `JWT_ISSUER`, `JWT_AUDIENCE` (default to `BETTER_AUTH_URL`), `BORROW_PERIOD_DAYS=14`
+   - `NODE_ENV=production` (`PORT` is not needed on Vercel)
+4. Deploy and verify:
+   - `GET https://<api-domain>/health` → 200 `{ "success": true, "data": { "status": "ok" } }`
+   - `GET https://<api-domain>/books` → 200 with the catalogue
+5. In the **client's Vercel project**, set `NEXT_PUBLIC_API_URL=https://<api-domain>` (plus `MONGODB_URI`, `DB_NAME`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL=https://book-nook-client-side-ten.vercel.app`, optional `IMGBB_API_KEY`), then **redeploy** the client (the URL is inlined at build time).
+6. Smoke-test the live site: register → login → add book → borrow → return.
+
+### Option B — Render Web Service
 
 1. Create the Atlas database (replica set) and the indexes listed in [Database setup](#database-setup). Keep the same database as the client's Better Auth.
 2. Create a **Render Web Service** from this repository:
