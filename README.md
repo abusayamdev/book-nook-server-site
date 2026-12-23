@@ -2,8 +2,14 @@
 
 REST API for **BookNook**, a small online community library. It serves the book catalogue, administers ownership rules for books and handles borrowing / returning of physical copies with atomic MongoDB updates.
 
-- **Server API (this repository):** <https://github.com/abusayamdev/book-nook-server-site>
-- **Client (Next.js):** <https://github.com/abusayamdev/book-nook-client-side>
+## Links
+
+| | |
+|---|---|
+| **Server API repository (this repo)** | <https://github.com/abusayamdev/book-nook-server-site> |
+| **Deployed API** | _Not deployed yet_ — deploy on Render (see [Deployment](#deployment-render--mongodb-atlas)), then set `NEXT_PUBLIC_API_URL` in Vercel and redeploy the client |
+| **Client repository** | <https://github.com/abusayamdev/book-nook-client-side> |
+| **Live site (Vercel)** | <https://book-nook-client-side-ten.vercel.app/> |
 
 Authentication (Better Auth + MongoDB adapter) lives in the Next.js client. This API is stateless: it verifies the short-lived **JWT** issued by Better Auth against the auth server's **JWKS** using `jose`, and takes the user id from the token's `sub`.
 
@@ -302,6 +308,8 @@ src/
 
 ## Deployment (Render + MongoDB Atlas)
 
+The API is **not deployed yet**. The client is already live on Vercel at <https://book-nook-client-side-ten.vercel.app/>.
+
 1. Create the Atlas database (replica set) and the indexes listed in [Database setup](#database-setup). Keep the same database as the client's Better Auth.
 2. Create a **Render Web Service** from this repository:
    - Build command: `npm install && npm run build`
@@ -312,10 +320,12 @@ src/
    - `PORT` is injected by Render
    - `MONGODB_URI` = Atlas connection string
    - `DB_NAME=booknook`
-   - `FRONTEND_URL=https://<deployed-client-origin>`
-   - `BETTER_AUTH_URL=https://<deployed-client-origin>` (auth lives in the Next.js app)
+   - `FRONTEND_URL=https://book-nook-client-side-ten.vercel.app`
+   - `BETTER_AUTH_URL=https://book-nook-client-side-ten.vercel.app` (auth lives in the Next.js client)
    - optional `JWT_ISSUER`, `JWT_AUDIENCE` (default to `BETTER_AUTH_URL`), `BORROW_PERIOD_DAYS=14`
-4. Deploy the API **first**, verify `GET https://<api-domain>/health` and a `GET /books`, then deploy the client with `NEXT_PUBLIC_API_URL=https://<api-domain>`.
+4. Verify the deployed API: `GET https://<api-domain>/health` and `GET https://<api-domain>/books`.
+5. In the **Vercel client project**, set `NEXT_PUBLIC_API_URL=https://<api-domain>` (plus `MONGODB_URI`, `DB_NAME`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL=https://book-nook-client-side-ten.vercel.app`, optional `IMGBB_API_KEY`), then **redeploy** the client (the URL is inlined at build time).
+6. Smoke-test the live site: register → login → add book → borrow → return.
 
 Troubleshooting quick checks:
 
