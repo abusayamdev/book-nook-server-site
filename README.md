@@ -306,6 +306,7 @@ The repo is ready for either platform:
 
 - `src/app.ts` default-exports the Express app (`export default app`), which Vercel's zero-config Express integration detects automatically as a single Vercel Function. `/health` works without the database; every data route lazily runs `connectDb()` (cached, deduplicates concurrent connects) since serverless functions have no long-lived startup hook.
 - Build-time tooling (`typescript`, `@types/node`, `@types/express`, `@types/cors`) is listed in `dependencies` so production installs always have the type definitions during `npm run build`.
+- `tsconfig.json` sets `"typeRoots": ["./node_modules/@types"]`. Vercel's Node builder drives TypeScript 7's native compiler with a temporary tsconfig in the OS temp directory; without explicit `typeRoots` it cannot locate `@types/node` and fails with `TS2688` ([vercel/vercel#17846](https://github.com/vercel/vercel/issues/17846)). `tsc --noEmit` still passes locally with this setting.
 - `src/server.ts` (`npm start`) remains the normal long-running server for Render or local use.
 
 ### Option A — Vercel (zero-config Express)
