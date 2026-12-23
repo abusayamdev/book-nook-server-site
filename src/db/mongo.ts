@@ -4,6 +4,8 @@ import { getEnv } from "../config/env.js"
 
 let client: MongoClient | null = null
 let database: Db | null = null
+/** In-flight connection attempt, shared by concurrent requests (serverless-safe). */
+let connecting: Promise<Db> | null = null
 
 async function ensureIndexes(db: Db): Promise<void> {
   const books = db.collection("books")
@@ -34,15 +36,29 @@ async function ensureIndexes(db: Db): Promise<void> {
 
 export async function connectDb(): Promise<Db> {
   if (database) return database
-  const env = getEnv()
-  client = new MongoClient(env.MONGODB_URI, {
-    serverSelectionTimeoutMS: 60000,
-    connectTimeoutMS: 60000,
-  })
-  await client.connect()
-  database = client.db(env.DB_NAME)
-  await ensureIndexes(database)
-  return database
+  if (!connecting) {
+    const env = getEnv()
+    connecting = (async () => {
+      let candidate: MongoClient | null = null
+      try {
+        candidate = new MongoClient(env.MONGODB_URI, {
+          serverSelectionTimeoutMS: 60000,
+          connectTimeoutMS: 60000,
+        })
+        await candidate.connect()
+        const db = candidate.db(env.DB_NAME)
+        await ensureIndexes(db)
+        client = candidate
+        database = db
+        return db
+      } catch (err) {
+        await candidate?.close().catch(() => {})
+        connecting = null
+        throw err
+      }
+    })()
+  }
+  return connecting
 }
 
 export function getDb(): Db {
@@ -56,4 +72,5 @@ export async function closeDb(): Promise<void> {
   await client?.close()
   client = null
   database = null
+  connecting = null
 }

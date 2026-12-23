@@ -1,4 +1,4 @@
-import { createApp } from "./app.js"
+import app from "./app.js"
 import { getEnv } from "./config/env.js"
 import { closeDb, connectDb } from "./db/mongo.js"
 
@@ -6,7 +6,6 @@ async function main(): Promise<void> {
   const env = getEnv()
   await connectDb()
 
-  const app = createApp()
   const server = app.listen(env.PORT, () => {
     console.log(`[api] BookNook API listening on http://localhost:${env.PORT}`)
   })
