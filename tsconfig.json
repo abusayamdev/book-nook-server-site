@@ -12,7 +12,11 @@
     "forceConsistentCasingInFileNames": true,
     "resolveJsonModule": true,
     "sourceMap": true,
-    "types": ["node"]
+    "types": ["node"],
+    // Vercel's Node builder runs TypeScript 7's native compiler with a temp
+    // tsconfig in the OS temp dir; without explicit typeRoots it looks for
+    // @types next to that temp file and fails with TS2688 (vercel/vercel#17846).
+    "typeRoots": ["./node_modules/@types"]
   },
   "include": ["src/**/*.ts"],
   "exclude": ["node_modules", "dist"]
